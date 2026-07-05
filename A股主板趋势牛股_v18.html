@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>A股主板趋势牛股 v18</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Microsoft YaHei', sans-serif; background: #0a0e17; color: #e0e0e0; padding: 20px; }
+.header { text-align: center; padding: 30px 0; border-bottom: 2px solid #1a2332; margin-bottom: 30px; position: relative; }
+.header h1 { font-size: 28px; color: #00d4ff; display: inline-block; }
+.header .time { color: #888; margin-top: 10px; font-size: 12px; }
+.header .stats-right { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: flex; gap: 15px; }
+.stat-mini { background: #111827; border: 1px solid #1e293b; border-radius: 8px; padding: 10px 15px; text-align: center; }
+.stat-mini .val { font-size: 18px; font-weight: bold; color: #00d4ff; }
+.stat-mini .lbl { font-size: 10px; color: #888; margin-top: 2px; }
+.tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+.tab { padding: 10px 20px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; cursor: pointer; color: #888; }
+.tab.active { background: #0ea5e9; color: white; border-color: #0ea5e9; }
+.table-wrapper { max-height: 70vh; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; background: #111827; }
+thead { position: sticky; top: 0; z-index: 10; background: #1e293b; }
+th { padding: 15px 12px; text-align: center; color: #888; font-size: 13px; }
+td { padding: 12px; border-top: 1px solid #1e293b; font-size: 13px; text-align: center; }
+tbody tr:hover { background: #1a2332; }
+.up { color: #ef4444; background: rgba(239, 68, 68, 0.15); }
+.down { color: #22c55e; background: rgba(34, 197, 94, 0.15); }
+.neutral { color: #888; }
+.sector { color: #a78bfa; font-size: 12px; text-align: center; }
+.score { color: #fbbf24; font-weight: bold; }
+.features { color: #60a5fa; font-size: 12px; }
+.feature-tag { display: inline-block; background: #1e293b; border: 1px solid #334155; border-radius: 4px; padding: 2px 6px; margin: 2px; font-size: 11px; color: #60a5fa; }
+.footer { text-align: center; padding: 20px; color: #555; font-size: 11px; border-top: 1px solid #1e293b; margin-top: 20px; }
+.hidden { display: none; }
+#loading { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #0a0e17; z-index: 999; display: flex; align-items: center; justify-content: center; color: #00d4ff; font-size: 18px; }
+#loading .spinner { width: 40px; height: 40px; margin: 0 auto 20px; border: 3px solid #1e293b; border-top: 3px solid #00d4ff; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: #111827; }
+::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #475569; }
+</style>
+</head>
+<body>
+<div id="loading"><div><div class="spinner"></div><div id="loading-text">正在加载数据...</div></div></div>
+<div class="header">
+  <h1>A股主板趋势牛股 v18</h1>
+  <div class="stats-right">
+    <div class="stat-mini"><div class="val" id="stat-total">0</div><div class="lbl">主板总数</div></div>
+    <div class="stat-mini"><div class="val" id="stat-scored">0</div><div class="lbl">有得分</div></div>
+    <div class="stat-mini"><div class="val" id="stat-maxscore">0</div><div class="lbl">最高分</div></div>
+  </div>
+  <div class="time" id="time"></div>
+</div>
+<div class="tabs">
+  <div class="tab active" onclick="showTab('top30')">第一页 TOP30</div>
+  <div class="tab" onclick="showTab('all')">第二页 全量</div>
+</div>
+<div id="top30"><div class="table-wrapper"><table>
+<thead><tr><th>#</th><th>代码</th><th>名称</th><th>现价</th><th>涨跌%</th><th>板块</th><th>得分</th><th>特征</th></tr></thead>
+<tbody id="top30-body"></tbody>
+</table></div></div>
+<div id="all" class="hidden"><div class="table-wrapper"><table>
+<thead><tr><th>#</th><th>代码</th><th>名称</th><th>现价</th><th>涨跌%</th><th>板块</th><th>得分</th><th>特征</th></tr></thead>
+<tbody id="all-body"></tbody>
+</table></div></div>
+<div class="footer"><p>数据来源：腾讯行情 + 新浪K线 + 东方财富板块 | 每3秒刷新行情</p></div>
+<script src="A股_v17数据.js"></script>
+<script>
+// 此时 allStocks 已从外部JS加载完毕
+document.getElementById('stat-total').textContent=allStocks.length;
+// 计算CST(东八区)时间
+(function(){var n=new Date(),off=480*60000,cs=new Date(n.getTime()+off),d=cs.getUTCDay(),h=cs.getUTCHours();
+var inTr=d>=1&&d<=5&&h>=9&&h<15,sub=0;
+if(inTr){sub=d===1?3:1;}else{if(d===0||d===6){sub=d===6?1:2;}else if(h<9){sub=d===1?3:1;}}
+var lt=new Date(cs.getTime()-sub*86400000);window.LOAD_DATE=lt.toISOString().slice(0,10);})();
+
+function calcMA(d,p){if(d.length<p)return null;var m=[];for(var i=p-1;i<d.length;i++){var s=0;for(var j=i-p+1;j<=i;j++)s+=d[j];m.push(s/p)}return m;}
+function calcMACD(c,f,s,sig){if(c.length<s)return[null,null];var af=2/(f+1),as=2/(s+1),ef=[c[0]],es=[c[0]];for(var i=1;i<c.length;i++){ef.push(c[i]*af+ef[i-1]*(1-af));es.push(c[i]*as+es[i-1]*(1-as))}var dif=[];for(var i=0;i<c.length;i++)dif.push(ef[i]-es[i]);var dea=[dif[0]],asig=2/(sig+1);for(var i=1;i<dif.length;i++)dea.push(dif[i]*asig+dea[i-1]*(1-asig));return[dif[dif.length-1],dea[dea.length-1]];}
+function scoreStock(s){
+if(!s.c||!s.v||s.c.length<60)return{sc:0,ft:'数据不足'};var c=s.c.map(function(v){return v/100;}),v=s.v;
+var m5=calcMA(c,5),m10=calcMA(c,10),m20=calcMA(c,20),m60=calcMA(c,60),m20v=calcMA(v,20);
+if(!m5||!m10||!m20||!m60||!m20v)return{sc:0,ft:'数据不足'};
+var rl=c[c.length-1],rv=v[v.length-1],_5=m5[m5.length-1],_10=m10[m10.length-1],_20=m20[m20.length-1],_60=m60[m60.length-1],_20v=m20v[m20v.length-1];
+var md=calcMACD(c,12,26,9),dif=md[0],dea=md[1];
+var sc=0,ft=[];
+if(_5>_10&&_10>_20){sc+=25;ft.push('均线多头');}
+if(rl>_60){sc+=20;ft.push('站上MA60');}
+if(_20v>0&&rv>_20v*1.2){sc+=15;ft.push('放量');}
+if(c.length>=5){var p=(rl-c[c.length-5])/c[c.length-5]*100;if(p>0){sc+=10;ft.push('5日涨'+p.toFixed(1)+'%');}}
+if(c.length>=20){var rh=c[c.length-20];for(var k=c.length-19;k<c.length;k++){if(c[k]>rh)rh=c[k];}var b=(rl/rh-1)*100;if(b>=0&&b<=5){sc+=15;ft.push('突破形态');}}
+if(v.length>=3&&v[v.length-1]>v[v.length-2]&&v[v.length-2]>v[v.length-3]){sc+=15;ft.push('量增价升');}
+if(dif!==null&&dea!==null&&dif>dea&&dif>0){sc+=5;ft.push('MACD强势');}
+var fc=s.float_cap_yi||0;if(fc>0){if(fc>=30&&fc<=500)sc+=5;ft.push('流通'+Math.round(fc)+'亿');}
+var pe=s.pe||0;if(pe>0){if(pe<=50)sc+=3;ft.push('PE'+Math.round(pe));}
+if(c.length>=5){var p5=(rl-c[c.length-5])/c[c.length-5]*100;if(p5>20){sc-=10;ft.push('⚠️已暴涨');}}
+return{sc:sc,ft:ft.join('+')||'无特征'};
+}
+
+function fetchTencentBatches(codes, callback){
+var B=800,result={},done=0,total=Math.ceil(codes.length/B);
+for(var b=0;b<total;b++){
+(function(start){
+var sym=[];for(var i=start;i<codes.length&&i<start+B;i++){if(i>start)sym.push(',');sym.push((codes[i][0]==='6'?'sh':'sz')+codes[i]);}
+var xhr=new XMLHttpRequest();xhr.open('GET','https://qt.gtimg.cn/q='+sym.join(''),true);xhr.timeout=10000;
+xhr.onload=function(){if(xhr.status===200){
+var ls=xhr.responseText.trim().split('\n');
+for(var li=0;li<ls.length;li++){if(ls[li].indexOf('=')===-1)continue;var f=ls[li].split('=')[1].trim().split('~');if(f.length<35)continue;result[f[2]]=f;}
+}
+done++;if(done>=total)callback(result);
+};
+xhr.onerror=function(){done++;if(done>=total)callback(result);};
+xhr.ontimeout=function(){done++;if(done>=total)callback(result);};
+xhr.send();
+})(b*B);
+}
+}
+
+function renderTable(list,tbody,prefix){
+var h='';for(var i=0;i<list.length;i++){var s=list[i];var cls=s.change_pct>0?'up':s.change_pct<0?'down':'neutral';var sign=s.change_pct>0?'+':'';var ft='-';
+if(s.features&&typeof s.features==='string'&&s.features!=='无特征'&&s.features!==''){var tg=s.features.split('+');var th=[];for(var k=0;k<tg.length;k++)th.push('<span class="feature-tag">'+tg[k].replace('流通','市值')+'</span>');ft=th.join(' ');}
+h+='<tr data-code="'+s.code+'"><td>'+(i+1)+'</td><td>'+s.code+'</td><td><b>'+s.name+'</b></td><td class="price-cell '+cls+'" id="price-'+prefix+'-'+s.code+'">'+s.price.toFixed(2)+'</td><td class="change-cell '+cls+'" id="change-'+prefix+'-'+s.code+'">'+sign+s.change_pct.toFixed(2)+'%</td><td class="sector">'+(s.sector||'-')+'</td><td class="score">'+s.score+'</td><td class="features">'+ft+'</td></tr>';
+}tbody.innerHTML=h;
+}
+function showTab(t){var tb=document.querySelectorAll('.tab');for(var i=0;i<tb.length;i++)tb[i].classList.remove('active');event.target.classList.add('active');document.getElementById('top30').classList.toggle('hidden',t!=='top30');document.getElementById('all').classList.toggle('hidden',t!=='all');}
+function updateTable(){
+var codes=[];for(var i=0;i<allStocks.length;i++){if(allStocks[i].score>0)codes.push(allStocks[i].code);}
+fetchTencentBatches(codes,function(result){
+var ks=Object.keys(result);
+var pc=document.querySelectorAll('.price-cell');var cc=document.querySelectorAll('.change-cell');for(var i=0;i<pc.length;i++)pc[i].className='price-cell';for(var i=0;i<cc.length;i++)cc[i].className='change-cell';
+for(var ki=0;ki<ks.length;ki++){
+var f=result[ks[ki]];if(!f||f.length<49)continue;
+var price=parseFloat(f[3]),pct=parseFloat(f[32]);
+var cls=pct>0?'up':pct<0?'down':'neutral';var sign=pct>0?'+':'';
+['top30','all'].forEach(function(p){
+var pe=document.getElementById('price-'+p+'-'+f[2]);var ce=document.getElementById('change-'+p+'-'+f[2]);
+if(pe){pe.textContent=price.toFixed(2);pe.className='price-cell '+cls;}
+if(ce){ce.textContent=sign+pct.toFixed(2)+'%';ce.className='change-cell '+cls;}
+});
+}
+document.getElementById('time').textContent=new Date().toLocaleString('zh-CN');
+});
+}
+
+// 开始评分
+document.getElementById('loading-text').textContent='正在计算评分...';
+var _idx=0,_step=200,_total=allStocks.length,_sm={};
+var _done=function(){
+var sl=allStocks.filter(function(s){return s.score>0;});document.getElementById('stat-scored').textContent=sl.length;
+var ms=0;for(var i=0;i<sl.length;i++){if(sl[i].score>ms)ms=sl[i].score;}document.getElementById('stat-maxscore').textContent=ms;
+sl.sort(function(a,b){return b.score-a.score;});renderTable(sl.slice(0,30),document.getElementById('top30-body'),'top30');
+var as=allStocks.slice().sort(function(a,b){var sa=a.score||0;var sb=b.score||0;return sb-sa;});renderTable(as,document.getElementById('all-body'),'all');
+document.getElementById('loading').style.display='none';
+updateTable();setInterval(updateTable,3000);
+};
+var _doChunk=function(){var end=Math.min(_idx+_step,_total);for(;_idx<end;_idx++){var r=scoreStock(allStocks[_idx]);allStocks[_idx].score=r.sc;allStocks[_idx].features=r.ft;if(r.sc>0)_sm[allStocks[_idx].code]={sc:r.sc,ft:r.ft}};document.getElementById('loading-text').textContent='评分中 '+_idx+'/'+_total+' ('+Math.round(_idx/_total*100)+'%)';if(_idx<_total){setTimeout(_doChunk,1);}else{_done();}};
+setTimeout(_doChunk,50);
+</script>
+</body>
+</html>
